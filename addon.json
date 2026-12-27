@@ -1,0 +1,1 @@
+{ "title": "Evil Worm", "type": "entity", "tags": ["fun", "scenic"], "ignore": ["workshop/*", "tools/*"] }
