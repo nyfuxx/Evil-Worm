@@ -226,7 +226,25 @@ EvilWorm.SkinMaterial = CreateMaterial("evil_worm_skin_2", "UnlitGeneric", {
 
 local ROWS_PER_FRAME = 6
 local style = CreateClientConVar("evil_worm_cl_look", "6", true, false, "Worm skin: 1 pink, 2 dark, 3 pale parasite, 4 raw flesh, 5 abyssal, 6 rotting", 1, 6)
+local colorR = CreateClientConVar("evil_worm_cl_color_r", "150", true, false)
+local colorG = CreateClientConVar("evil_worm_cl_color_g", "110", true, false)
+local colorB = CreateClientConVar("evil_worm_cl_color_b", "104", true, false)
+local rainbow = CreateClientConVar("evil_worm_cl_rainbow", "0", true, false, "Rainbow worm", 0, 1)
+
+-- the default colour means "keep the original skin"
+local function CustomColour()
+local r, g, b = colorR:GetInt(), colorG:GetInt(), colorB:GetInt()
+if r == 150 and g == 110 and b == 104 then return end
+return { r / 255, g / 255, b / 255 }
+end
+
 function Skin.Paint()
+local custom
+if rainbow:GetBool() then
+custom = { 1, 1, 1 } -- grey skin, the rainbow is tinted on top
+else
+custom = CustomColour()
+end
 local y, floor8, chosen = 0, 4, style:GetInt()
 hook.Add("PreRender", "EvilWormSkin", function()
 render.PushRenderTarget(rt)
@@ -238,6 +256,11 @@ for x = 0, SIZE do
 local r, g, b = -1, -1, -1
 if x < SIZE then
 r, g, b = Skin.Texel((x + 0.5) / SIZE, (row + 0.5) / SIZE, chosen)
+if custom then
+-- keeps the wrinkles and shading of the skin, changes only the colour
+local k = min(1, (r * 0.3 + g * 0.59 + b * 0.11) * 1.8 + 0.05)
+r, g, b = custom[1] * k, custom[2] * k, custom[3] * k
+end
 r, g, b = floor(r * 255 / floor8) * floor8, floor(g * 255 / floor8) * floor8, floor(b * 255 / floor8) * floor8
 end
 if r ~= pr or g ~= pg or b ~= pb then
@@ -257,4 +280,16 @@ end)
 end
 Skin.Paint()
 cvars.AddChangeCallback("evil_worm_cl_look", function() Skin.Paint() end, "EvilWormSkin")
+-- repaint shortly after the colour stops changing
+local function Signature()
+return colorR:GetInt() .. " " .. colorG:GetInt() .. " " .. colorB:GetInt() .. " " .. rainbow:GetInt()
+end
+local painted = Signature()
+timer.Create("EvilWormRecolor", 0.3, 0, function()
+local now = Signature()
+if now ~= painted then
+painted = now
+Skin.Paint()
+end
+end)
 hook.Add("OnScreenSizeChanged", "EvilWormSkin", function() timer.Simple(1, Skin.Paint) end)

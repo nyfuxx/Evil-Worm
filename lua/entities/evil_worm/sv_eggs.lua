@@ -424,6 +424,7 @@ end
 -- No secluded nest after a long wait: lay on the floor under the tail.
 function ENT:LayFallback(now)
 	if not self.EggReady or now - (self.EggSince or now) < 45 then return end
+	if self:WantsSecret() then return end
 	if Setting("eggs") <= 0 or #ents.FindByClass("evil_worm") + Eggs() >= Setting("egg_cap") then return end
 	local tail = self.Chain.x[#self.Chain.x]
 	local tr = Brush(tail + Vector(0, 0, 20), tail - Vector(0, 0, 200))
@@ -432,18 +433,147 @@ function ENT:LayFallback(now)
 	self.EggReady, self.EggGoal = false, nil
 end
 
+-- The secret nest: a spot the player marks once per map (the gm_construct secret room, say).
+local NEST_PATH = "evil_worm/nest_" .. game.GetMap() .. ".txt"
+local secret
+do
+	local saved = file.Read(NEST_PATH, "DATA")
+	local x, y, z = string.match(saved or "", "^(%S+) (%S+) (%S+)$")
+	if x then secret = Vector(tonumber(x), tonumber(y), tonumber(z)) end
+end
+
+local SECRET_WAIT = 30 -- seconds of crawling before it sneaks there while nobody looks
+
+local function Sneak(worm, pos)
+	local c = worm.Chain
+	for i = 1, #c.x do
+		local p = pos + Vector(math.cos(i * 0.7) * 30, math.sin(i * 0.7) * 30, i * 0.2)
+		c.x[i], c.old[i] = p, Vector(p)
+	end
+	c.trail, c.arcs = {}, {}
+	c.awake, c.still = true, 0
+	worm.Path, worm.Safe, worm.Dirty = nil, nil, true
+end
+
+local function Room()
+	local cap = Setting("egg_cap")
+	return cap <= 0 or #ents.FindByClass("evil_worm") + Eggs() < cap
+end
+
+-- decided once per egg
+function ENT:WantsSecret()
+	if not secret or not Room() then return false end
+	if self.SecretRoll == nil then self.SecretRoll = math.random(100) <= Setting("secret_chance") end
+	return self.SecretRoll
+end
+
+function ENT:SecretSeek(now, c, head)
+	self.SecretRun = self.SecretRun or { from = Vector(head), since = now }
+	if head:DistToSqr(secret) < 10000 then
+		local spot = secret + Vector(math.Rand(-45, 45), math.Rand(-45, 45), 0)
+		if Brush(secret, spot).Hit then spot = secret end
+		local tr = Brush(spot + Vector(0, 0, 10), spot - Vector(0, 0, 200))
+		if not tr.Hit or tr.StartSolid then return false end
+		self.Laying = { at = now, pos = tr.HitPos + Vector(0, 0, EGG_REST), ang = Angle(0, math.Rand(0, 360), 0), normal = tr.HitNormal }
+		if self.SecretRun.sneaked then self.ReturnTo = self.SecretRun.from end
+		self.EggReady, self.EggGoal, self.SecretRun, self.SecretRoll = false, nil, nil, nil
+		return true
+	end
+	if now - self.SecretRun.since > SECRET_WAIT and not Watched(head) and not Watched(secret) then
+		self.SecretRun.sneaked = true
+		Sneak(self, secret)
+		return true
+	end
+	local up = secret.z - head.z
+	if up > 30 then c.climb = 1 elseif up < -30 then c.climb = -1 end
+	self:Travel(secret, Setting("speed") * 0.7, now)
+	return true
+end
+
+concommand.Add("evil_worm_set_nest", function(ply)
+	if not IsValid(ply) or not ply:IsAdmin() then return end
+	secret = ply:GetPos() + Vector(0, 0, 20)
+	file.CreateDir("evil_worm")
+	file.Write(NEST_PATH, secret.x .. " " .. secret.y .. " " .. secret.z)
+	ply:ChatPrint("[Evil Worm] Secret nest saved for this map")
+end)
+
+concommand.Add("evil_worm_clear_nest", function(ply)
+	if IsValid(ply) and not ply:IsAdmin() then return end
+	secret = nil
+	file.Delete(NEST_PATH)
+	if IsValid(ply) then ply:ChatPrint("[Evil Worm] Secret nest removed") end
+end)
+
+local VISIT_GAP = 20   -- seconds between deciding whether to visit the room
+local VISIT_LOOK = 12  -- seconds it sniffs around once inside
+
+-- with nothing to hunt, it often goes to the secret room to look around
+function ENT:SecretVisit(now, c, head)
+	if not secret then return false end
+	local v = self.Visit
+	-- forget a visit that was interrupted by a hunt
+	if v and now - v.seen > 5 then v, self.Visit = nil, nil end
+	if not v then
+		if now < (self.NextVisit or 0) then return false end
+		self.NextVisit = now + VISIT_GAP
+		if math.random(100) > Setting("visit_chance") then return false end
+		v = { since = now, from = Vector(head) }
+		self.Visit = v
+	end
+	v.seen = now
+
+	if not v.arrived and head:DistToSqr(secret) < 14400 then v.arrived = now end
+
+	if v.arrived then
+		if now - v.arrived > VISIT_LOOK then
+			self.Visit, self.NextVisit = nil, now + VISIT_GAP
+			if v.sneaked then self.ReturnTo = v.from end
+			return false
+		end
+		if now >= (v.nextSpot or 0) then
+			v.nextSpot = now + 2.5
+			v.spot = secret + Vector(math.Rand(-70, 70), math.Rand(-70, 70), 0)
+			if Brush(secret, v.spot).Hit then v.spot = secret end
+			self.SniffUntil = now + 0.8
+			self:EmitSound("npc/barnacle/barnacle_tongue_pull1.wav", 65, math.random(50, 70))
+		end
+		self:Travel(v.spot, Setting("speed") * 0.35, now)
+		return true
+	end
+
+	-- could not get through the fake wall: slip in while nobody is looking
+	if now - v.since > SECRET_WAIT and not Watched(head) and not Watched(secret) then
+		v.sneaked, v.arrived = true, now
+		Sneak(self, secret)
+		return true
+	end
+	local up = secret.z - head.z
+	if up > 30 then c.climb = 1 elseif up < -30 then c.climb = -1 end
+	self:Travel(secret, Setting("speed") * 0.6, now)
+	return true
+end
+
 -- Called from Decide when it has nothing to hunt. While it carries an egg: lay it at a secluded spot
 -- the head passes, else crawl at a nest it already chose, or pick a new one every so often. Returns
 -- true when it is driving at a nest, so Decide leaves the wandering alone for this thought.
 function ENT:EggSeek(now, c, head)
 	if Setting("eggs") <= 0 then
 		self.EggGoal = nil
-		return false
+		return self:SecretVisit(now, c, head)
 	end
 	if not self.EggReady then
 		self.EggGoal = nil
+		if self:SecretVisit(now, c, head) then return true end
+		-- leave the hidden room again, once nobody can see it go
+		if self.ReturnTo and not self.Laying and not Watched(head) and not Watched(self.ReturnTo) then
+			Sneak(self, self.ReturnTo)
+			self.ReturnTo = nil
+		end
 		return false
 	end
+
+	if self:WantsSecret() then return self:SecretSeek(now, c, head) end
 
 	if now >= (self.NextEgg or 0) then
 		self.NextEgg = now + EGG_SCAN

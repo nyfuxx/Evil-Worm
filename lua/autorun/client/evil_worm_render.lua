@@ -3,6 +3,7 @@ if not file.Exists("evil_api/init.lua", "LUA") then return end
 local TAU = math.pi * 2
 include("evil_worm/skin.lua")
 include("evil_worm/cl_skin.lua")
+include("evil_worm/cl_leech.lua")
 local DELAY = 0.04
 local SKIN_U, BAND_U, COL = 0, 0.375, 0.375
 local skin = CreateMaterial("evil_worm_lit", "UnlitGeneric", {
@@ -25,6 +26,8 @@ local DOME = {
 	{ 0.3, 0.93 }, { 0.56, 0.79 }, { 0.77, 0.58 }, { 0.92, 0.32 },
 }
 
+EvilWorm.SkinFallback = skin
+
 if Evil.StomachView then
 Evil.StomachView({
 	class = "evil_worm",
@@ -45,6 +48,7 @@ local function Lod(distance)
 end
 
 local shade, tint = nil, 1
+local hue
 local fury = 0
 local AXES = { Vector(1, 0, 0), Vector(-1, 0, 0), Vector(0, 1, 0), Vector(0, -1, 0), Vector(0, 0, 1), Vector(0, 0, -1) }
 local gloss = CreateClientConVar("evil_worm_cl_gloss", "1", true, false, "Wet reflections strength", 0, 2)
@@ -81,10 +85,6 @@ local function Gloss(vert, pos, normal, u, v)
 end
 
 local pool, used = {}, 0
-local glow = CreateMaterial("evil_worm_glow", "UnlitGeneric", {
-	["$basetexture"] = "color/white", ["$vertexcolor"] = 1, ["$additive"] = 1, ["$nocull"] = 1,
-})
-
 local function Channel(value)
 	return math.min(255, (0.32 + math.sqrt(value) * 0.85) * 255 * tint)
 end
@@ -101,6 +101,9 @@ local function Paint(color, normal)
 		color.r = math.min(255, color.r * (1 + 0.6 * fury) + 40 * fury)
 		color.g = color.g * (1 - 0.6 * fury)
 		color.b = color.b * (1 - 0.6 * fury)
+	end
+	if hue then
+		color.r, color.g, color.b = color.r * hue.r / 255, color.g * hue.g / 255, color.b * hue.b / 255
 	end
 end
 
@@ -186,21 +189,26 @@ function R:Rings(lod)
 		local t = (a - 1 + frac * (b - a)) / (n - 1)
 		local squash = math.Clamp(math.sqrt(rest * (b - a) / math.max(p[a]:Distance(p[b]), 1)), 0.78, 1.3)
 		local bulge = 1
-		for _, at in ipairs(self.Meals or {}) do
-			local spot = 0.08 + math.min(at, 1) * 0.6
-			local near = math.max(0, 1 - math.abs(t - spot) / 0.09)
-			bulge = bulge + near * near * (3 - 2 * near) * 0.8 * (1 - math.min(at, 1) * 0.6)
-		end
-		if (self.Lay or -1) >= 0 then
+		if EvilWorm.Setting("swallow_alive") == 1 then
+bulge = bulge + EvilWorm.Belly(self, t, (n - 1) * rest)
+else
+for _, at in ipairs(self.Meals or {}) do
+local spot = 0.08 + math.min(at, 1) * 0.6
+local near = math.max(0, 1 - math.abs(t - spot) / 0.09)
+bulge = bulge + near * near * (3 - 2 * near) * 0.8 * (1 - math.min(at, 1) * 0.6)
+end
+end
+if (self.Lay or -1) >= 0 then
 			local near = math.max(0, 1 - math.abs(t - (0.35 + self.Lay * 0.65)) / 0.1)
 			bulge = bulge + near * near * (3 - 2 * near) * 0.9
 		end
-		local band = t > 0.2 and t < 0.33
+		local ride = EvilWorm.RideBulge(self, t)
+local band = t > 0.2 and t < 0.33
 		if band then bulge = bulge * (1 + 0.09 * math.sin((t - 0.2) / 0.13 * math.pi)) end
 		if t < 0.09 then bulge = bulge * (0.84 + 0.16 * t / 0.09) end
 		local fold = 1
 		if lod.per >= 2 and k % lod.per == 0 and k > 0 and not band then fold = 0.935 end
-		local r = radius * math.max(EvilWorm.Profile(t, body, tail), 0.12) * squash * bulge * fold
+		local r = radius * math.max(EvilWorm.Profile(t, body, tail), 0.12) * squash * bulge * fold + radius * 0.9 * ride
 		if k > 0 then v = v + rest * (b - a) / lod.per / 96 end
 
 		local light = Blend(self.Cubes[a] or self.Cubes[#self.Cubes], self.Cubes[b] or self.Cubes[#self.Cubes], frac)
@@ -218,7 +226,7 @@ local function Point(ring, s, sides, offset)
 	local c, sn = math.cos(a), math.sin(a)
 	local normal = ring.side * c + ring.up * sn
 	found = Vertex(ring.pos + normal * ring.r, normal, ring.up * c - ring.side * sn, offset + s / sides * COL, ring.v)
-	ring.cache[key] = found
+ring.cache[key] = found
 	return found
 end
 
@@ -226,6 +234,8 @@ function R:Rebuild(lod)
 	used = 0
 	tint = self.Dead and 0.65 or 1
 	eye = EyePos()
+	local rainbow = GetConVar("evil_worm_cl_rainbow")
+	hue = rainbow and rainbow:GetBool() and HSVToColor((CurTime() * 60) % 360, 0.85, 1) or nil
 	fury = self.Rage and 0.75 + 0.25 * math.sin(CurTime() * 8) or 0
 	shine = lod.level > 0 and gloss:GetFloat() * (self.Dead and 0.3 or 1) or 0
 	self.ViewAt = Vector(eye)
@@ -287,28 +297,6 @@ function R:Rebuild(lod)
 	self.Mesh = Mesh(EvilWorm.SkinMaterial or skin)
 	self.Mesh:BuildFromTriangles(verts)
 
-	if self.Outline then
-		self.Outline:Destroy()
-		self.Outline = nil
-	end
-if IsValid(self.Grabber) or self.Frozen then
-local colour = Color(90, 200, 255)
-if IsValid(self.Grabber) then
-local v = self.Grabber:GetWeaponColor()
-colour = Color(v.x * 255, v.y * 255, v.z * 255)
-end
-local shell, total = {}, 0
-for _, layer in ipairs({ { 1.6, 0.85 }, { 4, 0.3 } }) do
-local offset, strength = layer[1], layer[2]
-local tone = Color(colour.r * strength, colour.g * strength, colour.b * strength)
-for _, vert in ipairs(verts) do
-total = total + 1
-shell[total] = { pos = vert.pos + vert.normal * offset, color = tone, u = 0, v = 0 }
-end
-end
-self.Outline = Mesh(glow)
-self.Outline:BuildFromTriangles(shell)
-end
 end
 local shadowMat = CreateMaterial("evil_worm_floorshadow", "UnlitGeneric", {
 ["$basetexture"] = "color/white", ["$vertexcolor"] = 1, ["$vertexalpha"] = 1, ["$translucent"] = 1, ["$nocull"] = 1,
@@ -404,6 +392,9 @@ local now = RealTime()
 if self.Fresh then
 self.Fresh, self.Settled = false, false
 end
+if EvilWorm.Riding(self) then self.Settled = false end
+local rainbow = GetConVar("evil_worm_cl_rainbow")
+if rainbow and rainbow:GetBool() then self.Settled = false end
 local moved = self.ViewAt and self.ViewAt:DistToSqr(EyePos()) > 2304
 if self.Mesh and ((self.Settled and not moved) or now < (self.NextMesh or 0)) then return end
 if self.Mesh and self.Center and Hidden(self) then return end
@@ -456,15 +447,29 @@ chat.AddText(Color(255, 90, 90), "[Evil Worm] drawing failed, check the console"
 end
 local function Textured(worm)
 local ok, problem = pcall(function()
-if not worm.Outline then
 render.SetMaterial(EvilWorm.SkinMaterial or skin)
 worm.Mesh:Draw()
-return
+end)
+if not ok then
+Report(problem)
+worm.Broken = true
 end
-render.ClearStencil()
+end
+-- Halo de la pistola de fisicas, igual al de Garry's Mod (halo.Add no sirve con mallas)
+local haloCvar = GetConVar("physgun_halo")
+local matCopy, matAdd = Material("pp/copy"), Material("pp/add")
+local function Halo(worm)
+local scene = render.GetRenderTarget()
+local store, blur = render.GetScreenEffectTexture(0), render.GetScreenEffectTexture(1)
+local c = worm.Grabber:GetWeaponColor() + VectorRand() * 0.3
+local size = math.random(1, 2)
+render.CopyRenderTargetToTexture(store)
+render.Clear(0, 0, 0, 255, false, true)
+cam.Start3D()
 render.SetStencilEnable(true)
-render.SetStencilWriteMask(255)
-render.SetStencilTestMask(255)
+render.SuppressEngineLighting(true)
+render.SetStencilWriteMask(1)
+render.SetStencilTestMask(1)
 render.SetStencilReferenceValue(1)
 render.SetStencilCompareFunction(STENCIL_ALWAYS)
 render.SetStencilPassOperation(STENCIL_REPLACE)
@@ -472,18 +477,41 @@ render.SetStencilFailOperation(STENCIL_KEEP)
 render.SetStencilZFailOperation(STENCIL_KEEP)
 render.SetMaterial(EvilWorm.SkinMaterial or skin)
 worm.Mesh:Draw()
-render.SetStencilCompareFunction(STENCIL_NOTEQUAL)
+render.SetStencilCompareFunction(STENCIL_EQUAL)
 render.SetStencilPassOperation(STENCIL_KEEP)
-render.SetMaterial(glow)
-worm.Outline:Draw()
+cam.Start2D()
+surface.SetDrawColor(math.Clamp(c.x * 255, 0, 255), math.Clamp(c.y * 255, 0, 255), math.Clamp(c.z * 255, 0, 255), 255)
+surface.DrawRect(0, 0, ScrW(), ScrH())
+cam.End2D()
+render.SuppressEngineLighting(false)
 render.SetStencilEnable(false)
+cam.End3D()
+render.CopyRenderTargetToTexture(blur)
+render.BlurRenderTarget(blur, size, size, 1)
+render.SetRenderTarget(scene)
+matCopy:SetTexture("$basetexture", store)
+matCopy:SetString("$color", "1 1 1")
+matCopy:SetString("$alpha", "1")
+render.SetMaterial(matCopy)
+render.DrawScreenQuad()
+render.SetStencilEnable(true)
+render.SetStencilCompareFunction(STENCIL_NOTEQUAL)
+matAdd:SetTexture("$basetexture", blur)
+render.SetMaterial(matAdd)
+for _ = 0, 1 do render.DrawScreenQuad() end
+render.SetStencilEnable(false)
+render.SetStencilTestMask(0)
+render.SetStencilWriteMask(0)
+render.SetStencilReferenceValue(0)
+end
+hook.Add("PostDrawEffects", "EvilWormHalo", function()
+if haloCvar and not haloCvar:GetBool() then return end
+for worm in pairs(worms) do
+if IsValid(worm) and IsValid(worm.Grabber) and worm.Mesh and not worm.Broken and not worm:IsDormant() and not (worm.Center and Hidden(worm)) then
+Halo(worm)
+end
+end
 end)
-if not ok then
-render.SetStencilEnable(false)
-Report(problem)
-worm.Broken = true
-end
-end
 local function Simple(worm)
 local radius = EvilWorm.Setting("radius") * (worm.Girth or 1)
 local body, tail = EvilWorm.Shape()
@@ -527,7 +555,6 @@ hook.Add("Think", "EvilWormUpdate", function()
 for worm in pairs(worms) do
 if not IsValid(worm) then
 if worm.Mesh then worm.Mesh:Destroy() worm.Mesh = nil end
-if worm.Outline then worm.Outline:Destroy() worm.Outline = nil end
 if worm.Shadow then worm.Shadow:Destroy() worm.Shadow = nil end
 worms[worm] = nil
 elseif not worm.Broken then

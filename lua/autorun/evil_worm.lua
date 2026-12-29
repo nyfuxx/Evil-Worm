@@ -3,32 +3,86 @@ include("evil_api/init.lua")
 
 EvilWorm = EvilWorm or {}
 EvilWorm.HULL = 0.85
+EvilWorm.CHEW_TIME = 5
 
 local function row(name, default, min, max, label, decimals)
 	return { name = name, default = default, min = min, max = max, label = label, decimals = decimals or 0 }
+end
+
+-- extra controls at the bottom of the normal settings panel (only affect your own screen)
+local function ViewOptions(panel)
+	panel:Help("View options (only on your screen)")
+	local look = panel:ComboBox("Skin style", "evil_worm_cl_look")
+	look:SetSortItems(false)
+	for i, name in ipairs({ "Pink", "Dark", "Pale parasite", "Raw flesh", "Abyssal", "Rotting" }) do
+		look:AddChoice(name, i)
+	end
+	panel:NumSlider("Wet shine", "evil_worm_cl_gloss", 0, 2, 1)
+	panel:CheckBox("Shadows", "evil_worm_cl_shadows")
+	panel:NumSlider("Detail (0 low, 2 high)", "evil_worm_cl_detail", 0, 2, 0)
+	panel:NumSlider("Death camera distance", "evil_worm_cl_ride_dist", 60, 500, 0)
+
+	panel:Help("Secret nest: stand inside the secret room and press Set")
+	panel:Button("Set secret nest where I stand", "evil_worm_set_nest")
+	panel:Button("Remove secret nest", "evil_worm_clear_nest")
+	panel:Button("Make worms lay now (test)", "evil_worm_lay")
+
+	-- colour, kept at the very bottom of the panel
+	panel:Help("Worm colour")
+	panel:CheckBox("Rainbow", "evil_worm_cl_rainbow")
+	local reset = panel:Button("Original colour")
+	reset.DoClick = function()
+		RunConsoleCommand("evil_worm_cl_rainbow", "0")
+		for _, ch in ipairs({ "r", "g", "b" }) do
+			local cvar = GetConVar("evil_worm_cl_color_" .. ch)
+			RunConsoleCommand("evil_worm_cl_color_" .. ch, cvar:GetDefault())
+		end
+	end
+	local mixer = vgui.Create("DColorMixer")
+	mixer:SetTall(230)
+	mixer:SetLabel("Colour")
+	mixer:SetAlphaBar(false)
+	mixer:SetPalette(true)
+	mixer:SetWangs(true)
+	mixer:SetConVarR("evil_worm_cl_color_r")
+	mixer:SetConVarG("evil_worm_cl_color_g")
+	mixer:SetConVarB("evil_worm_cl_color_b")
+	panel:AddItem(mixer)
 end
 
 local settings = Evil.Settings({
 	id = "evil_worm",
 	title = "Evil Worm",
 	fill = false,
+	extra = ViewOptions,
 	rows = {
+		row("ride_time", 8, 2, 30, "Death ride seconds"),
 		row("peristalsis", 0.3, 0, 0.5, "Peristalsis strength", 2),
 		row("wave_speed", 6, 0, 15, "Peristalsis speed", 1),
 		row("health", 1200, 1, 20000, "Health"),
 		row("damage", 15, 0, 200, "Bite damage"),
 		row("speed", 140, 0, 500, "Hunting speed"),
 		row("sight", 2500, 200, 8000, "Sight range"),
+		row("hearing", 1, 0, 4, "Hearing strength", 2),
+		row("smell", 350, 0, 2000, "Smell range"),
+		{ name = "crumbs", default = 1, min = 0, max = 1, label = "Follows your invisible crumb trail" },
+		row("crumb_time", 60, 5, 300, "Crumb trail lasts (seconds)"),
 		row("hold_damage", 8, 1, 60, "Choke damage per second"),
 		row("escape_gain", 0.09, 0.02, 0.5, "Escape power per jump", 2),
 		row("digest_time", 25, 2, 300, "Digestion time"),
+		row("eat_speed", 1, 0.25, 10, "Swallow and digestion speed", 2),
 		row("growth", 2, 0, 6, "Segments gained per meal"),
 		row("max_segments", 60, 10, 100, "Maximum segments"),
 		{ name = "eat_players", default = 1, min = 0, max = 1, label = "Eats players" },
 		{ name = "eat_npcs", default = 1, min = 0, max = 1, label = "Eats NPCs" },
+		{ name = "swallow_alive", default = 0, min = 0, max = 1, label = "Swallows prey alive" },
 		{ name = "eggs", default = 1, min = 0, max = 1, label = "Lays eggs" },
+		row("secret_chance", 80, 0, 100, "Chance to lay in the secret nest (%)"),
+		row("visit_chance", 75, 0, 100, "Chance to go investigate the secret room (%)"),
 		row("egg_cap", 4, 1, 20, "Worms + eggs limit"),
 		row("rage_time", 30, 0, 120, "Rage seconds"),
+		{ name = "open_doors", default = 1, min = 0, max = 1, label = "Opens locked doors" },
+		{ name = "break_windows", default = 1, min = 0, max = 1, label = "Opens / breaks windows" },
 		row("segments", 24, 6, 60, "Starting segments"),
 		row("segment_length", 14, 6, 48, "Segment length"),
 		row("radius", 15, 4, 48, "Thickness"),
@@ -57,6 +111,11 @@ local settings = Evil.Settings({
 
 function EvilWorm.Setting(name) return settings:Get(name) end
 
+-- "Swallow and digestion speed": 2 = el doble de rapido, 0.5 = la mitad
+function EvilWorm.EatSpeed() return math.max(EvilWorm.Setting("eat_speed") or 1, 0.25) end
+function EvilWorm.DigestTime() return EvilWorm.Setting("digest_time") / EvilWorm.EatSpeed() end
+function EvilWorm.ChewTime() return EvilWorm.CHEW_TIME / EvilWorm.EatSpeed() end
+
 function EvilWorm.Shape()
 	return 1 / math.max(EvilWorm.Setting("head_size"), 1), math.Clamp(EvilWorm.Setting("tail_length"), 0.01, 1)
 end
@@ -77,6 +136,7 @@ if SERVER then
 	AddCSLuaFile()
 	AddCSLuaFile("evil_worm/cl_skin.lua")
 	AddCSLuaFile("evil_worm/skin.lua")
+	AddCSLuaFile("evil_worm/cl_leech.lua")
 	for _, name in ipairs({ "skin", "skin_dead", "killicon", "shadow" }) do
 		resource.AddFile("materials/evil_worm/" .. name .. ".vmt")
 	end

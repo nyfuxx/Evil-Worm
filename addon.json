@@ -1,1 +1,6 @@
-{ "title": "Evil Worm", "type": "entity", "tags": ["fun", "scenic"], "ignore": ["workshop/*", "tools/*"] }
+{
+	"title": "Evil Worm",
+	"type": "entity",
+	"tags": [ "fun", "scenic" ],
+	"ignore": [ "workshop/*", "tools/*", "LICENSE", "README.md" ]
+}

@@ -123,6 +123,9 @@ function Feel.Hide(worm, threat)
 end
 
 function Feel.Noise(ent, strength)
+	local old = Feel.noise[ent]
+	-- a quiet step does not cover a loud noise that just happened
+	if old and CurTime() - old.at < 1 and old.strength > strength then return end
 	Feel.noise[ent] = { pos = ent:GetPos(), at = CurTime(), strength = strength }
 end
 
@@ -138,14 +141,45 @@ end
 function Feel.Trail(ent, from, ignore)
 	local list = Feel.crumbs[ent]
 	if not list then return end
+	-- newest crumb it can reach in a straight line
 	for i = #list, 1, -1 do
 		local c = list[i]
 		if from:DistToSqr(c) > 3600 and not util.TraceLine({ start = from, endpos = c, mask = MASK_SOLID_BRUSHONLY, filter = ignore }).Hit then
 			return c
 		end
 	end
-	return list[1]
+	-- none in view: go on from the closest one to the next
+	local best, dist
+	for i = 1, #list do
+		local d = from:DistToSqr(list[i])
+		if not dist or d < dist then best, dist = i, d end
+	end
+	return best and list[math.min(best + 1, #list)]
 end
+
+-- is there a crumb of this prey close enough to smell?
+function Feel.Sniffs(ent, from, reach)
+	local list = Feel.crumbs[ent]
+	if not list then return false end
+	for i = #list, 1, -1 do
+		if from:DistToSqr(list[i]) < reach * reach then return true end
+	end
+	return false
+end
+
+hook.Add("PlayerSpawn", "EvilWormForgetTrail", function(ply)
+	Feel.crumbs[ply], Feel.noise[ply], Feel.hive[ply] = nil, nil, nil
+end)
+
+hook.Add("EntityFireBullets", "EvilWormShots", function(ent)
+	if IsValid(ent) and (ent:IsPlayer() or ent:IsNPC()) and next(ents.FindByClass("evil_worm")) then
+		Feel.Noise(ent, 3000)
+	end
+end)
+
+hook.Add("OnPlayerHitGround", "EvilWormLanding", function(ply)
+	if next(ents.FindByClass("evil_worm")) then Feel.Noise(ply, 800) end
+end)
 
 hook.Add("PlayerFootstep", "EvilWormSteps", function(ply)
 	if next(ents.FindByClass("evil_worm")) then
@@ -171,10 +205,20 @@ hook.Add("Think", "EvilWormCrumbs", function()
 	for _, e in ipairs(seen) do
 		local list = Feel.crumbs[e] or {}
 		Feel.crumbs[e] = list
+		list.at = list.at or {}
+		while list[1] and now - list.at[1] > EvilWorm.Setting("crumb_time") do
+			table.remove(list, 1)
+			table.remove(list.at, 1)
+		end
 		local pos = e:WorldSpaceCenter()
-		if not list[#list] or list[#list]:DistToSqr(pos) > 4000 then
+		local flying = e:IsPlayer() and e:GetMoveType() == MOVETYPE_NOCLIP
+		if EvilWorm.Setting("crumbs") == 1 and not flying and (not list[#list] or list[#list]:DistToSqr(pos) > 4000) then
 			list[#list + 1] = pos
-			if #list > 40 then table.remove(list, 1) end
+			list.at[#list.at + 1] = now
+			if #list > 200 then
+				table.remove(list, 1)
+				table.remove(list.at, 1)
+			end
 		end
 	end
 	for e in pairs(Feel.crumbs) do
