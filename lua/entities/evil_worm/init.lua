@@ -659,7 +659,7 @@ if IsValid(oldPrey) and best ~= oldPrey then
 self:Watch(oldPrey, self:Above(oldPrey, head) and "climbed" or "outran")
 end
 if best and best ~= oldPrey then
-self:EmitSound("npc/barnacle/barnacle_tongue_pull1.wav", 75, 60)
+EvilWorm.Sound(self, "Alert")
 self.SniffUntil = now + 0.8
 self.Path = nil
 end
@@ -1014,7 +1014,7 @@ self:Begin(prey, now, target)
 return
 end
 self:Hurt(prey, S("damage") * (self:Raging() and 0.8 or 0.4), DMG_SLASH)
-self:EmitSound("npc/barnacle/barnacle_tongue_pull1.wav", 85, 65)
+EvilWorm.Sound(self, "Attack")
 if not IsValid(prey) or (prey:Health() <= 0 and not (prey:IsNextBot() and prey:GetMaxHealth() <= 0)) then return end
 if not Evil.Grip(prey, self, { bone = "ValveBiped.Bip01_Pelvis", speed = 1300 }) then return end
 self:Begin(prey, now, prey:GetPos())
@@ -1117,7 +1117,7 @@ mask = MASK_SOLID_BRUSHONLY
 self.Centre = (floor.Hit and floor.HitPos or tail) + Vector(0, 0, 28)
 self.HeldAt = now
 self.NextSqueeze = now + 0.6
-self:EmitSound("npc/barnacle/barnacle_crunch2.wav", 80, 60)
+EvilWorm.Sound(self, "Chew")
 end
 return
 end
@@ -1139,7 +1139,7 @@ end
 if now < self.NextSqueeze then return end
 self.NextSqueeze = now + 1 / EvilWorm.EatSpeed()
 local amount = S("hold_damage") * (1 + math.min((now - self.HeldAt) * EvilWorm.EatSpeed(), 8) * 0.15)
-self:EmitSound("npc/barnacle/barnacle_crunch2.wav", 70, 55)
+EvilWorm.Sound(self, "Chew")
 if snake then
 if not (ent.Immortal or ent.EvilImmortal) then
 self:Hurt(ent, amount, DMG_DROWN)
@@ -1192,7 +1192,7 @@ if ent:IsPlayer() and not ent:Alive() then
 meal.ride = true
 EvilWorm.StartRide(ent, self, 0.05)
 end
-self:EmitSound("npc/barnacle/barnacle_gulp2.wav", 90, 70)
+EvilWorm.Sound(self, "Gulp")
 Evil.Frighten(self.Chain.x[1], 600, 8, true)
 self:Grow()
 end
@@ -1235,7 +1235,10 @@ end
 end
 end
 function ENT:Grow()
-local want = math.min(self.BaseSegments + self.Eaten * S("growth"), math.max(S("max_segments"), self.BaseSegments))
+local want = self.BaseSegments + self.Eaten * S("growth")
+if S("endless_growth") ~= 1 then
+want = math.min(want, math.max(S("max_segments"), self.BaseSegments))
+end
 EvilWorm.Chain.Fit(self.Chain, want)
 EvilWorm.Chain.Swell(self.Chain, math.min((self.BaseGirth or 1) + self.Eaten * 0.05, 1.6))
 self.Dirty = true
@@ -1416,7 +1419,7 @@ if IsValid(phys) then
 phys:EnableMotion(true)
 phys:Wake()
 end
-self:EmitSound("npc/barnacle/barnacle_tongue_pull1.wav", 80, 90)
+EvilWorm.Sound(self, "Hurt")
 self.Dirty = true
 end
 function ENT:Drop()
@@ -1639,6 +1642,10 @@ if self.Dead then return end
 local amount = self.Hitbox:Fresh(dmg)
 if amount <= 0 then return end
 self.HP = self.HP - amount
+if self.HP > 0 and CurTime() >= (self.NextCry or 0) and not dmg:IsDamageType(DMG_DROWN) then
+self.NextCry = CurTime() + 1
+EvilWorm.Sound(self, "Hurt")
+end
 self.Pain = self.Pain + amount
 if self.Mind then
 self.Mind.damageTaken = self.Mind.damageTaken + amount
@@ -1712,7 +1719,7 @@ self.EggGoal = nil
 self.NextLook = 0
 self.Path = nil
 self.Chain.awake, self.Chain.still = true, 0
-self:EmitSound("npc/antlion_guard/angry1.wav", 100, 75)
+EvilWorm.Sound(self, "Enrage")
 end
 function ENT:Die(killer)
 if IsValid(self.Mother) and self.Mother ~= self and self.Eaten < 3 and IsValid(killer) then
@@ -1727,7 +1734,7 @@ self:SpitOut()
 self.Mouth = 0
 Evil.Absent(self)
 EvilWorm.Chain.Limp(self.Chain, CORPSE_TIME)
-self:EmitSound("npc/antlion_grub/squashed.wav", 95, 50)
+EvilWorm.Sound(self, "Death")
 self.Dirty = true
 end
 function ENT:OnRemove()
@@ -2058,3 +2065,6 @@ ent.Mother:ShareMemoryWithOffspring(ent)
 end
 end)
 end)
+
+include("sv_growth.lua")
+include("sv_smash.lua")

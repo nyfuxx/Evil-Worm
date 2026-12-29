@@ -391,7 +391,7 @@ function ENT:LayAt(at, normal)
 	end
 	self.Laying = { at = CurTime(), pos = r.at, ang = r.fit, normal = normal }
 	self.EggReady, self.EggGoal, self.NestMiss = false, nil, 0
-	self:EmitSound("npc/barnacle/barnacle_tongue_pull1.wav", 70, 75)
+	EvilWorm.Sound(self, "Stretch")
 	return true
 end
 
@@ -414,7 +414,7 @@ function ENT:LayUpdate(now)
 	if IsValid(maker) then egg:SetCreator(maker) end
 	egg:Spawn()
 	egg:Activate()
-	self:EmitSound("physics/flesh/flesh_squishy_impact_hard3.wav", 70, math.Rand(90, 105))
+	EvilWorm.Sound(self, "Squish")
 end
 
 function ENT:LayProgress(now)
@@ -536,7 +536,7 @@ function ENT:SecretVisit(now, c, head)
 			v.spot = secret + Vector(math.Rand(-70, 70), math.Rand(-70, 70), 0)
 			if Brush(secret, v.spot).Hit then v.spot = secret end
 			self.SniffUntil = now + 0.8
-			self:EmitSound("npc/barnacle/barnacle_tongue_pull1.wav", 65, math.random(50, 70))
+			EvilWorm.Sound(self, "Stretch")
 		end
 		self:Travel(v.spot, Setting("speed") * 0.35, now)
 		return true

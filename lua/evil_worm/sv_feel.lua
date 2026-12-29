@@ -243,6 +243,7 @@ end)
 concommand.Add("evil_worm_forget", function(ply)
 	if IsValid(ply) and not ply:IsAdmin() then return end
 	Feel.minds, stored, dirty = {}, {}, true
+	hook.Run("EvilWormForget")
 	Feel.Save()
 	print("[Evil Worm] memory cleared")
 end)

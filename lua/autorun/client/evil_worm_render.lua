@@ -64,9 +64,9 @@ local function LightSource(cube)
 	end
 	dir:Normalize()
 	cube.dir = dir
-	cube.r = math.min(1, 0.28 + math.sqrt(r) * 0.85)
-	cube.g = math.min(1, 0.28 + math.sqrt(g) * 0.85)
-	cube.b = math.min(1, 0.28 + math.sqrt(b) * 0.85)
+	cube.r = math.min(1, 0.04 + math.sqrt(r) * 1.15)
+	cube.g = math.min(1, 0.04 + math.sqrt(g) * 1.15)
+	cube.b = math.min(1, 0.04 + math.sqrt(b) * 1.15)
 end
 
 local function Gloss(vert, pos, normal, u, v)
@@ -86,7 +86,7 @@ end
 
 local pool, used = {}, 0
 local function Channel(value)
-	return math.min(255, (0.32 + math.sqrt(value) * 0.85) * 255 * tint)
+	return math.min(255, math.min(1.15, 0.06 + math.sqrt(value) * 1.18) * 255 * tint)
 end
 
 local function Paint(color, normal)

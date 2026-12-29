@@ -36,3 +36,7 @@ A procedural horror worm entity for **Garry's Mod** built on **Evil API** (`Syhg
 ## Requirements / Requisitos
 * **Garry's Mod**
 * **Evil API** (required for grip, stomach, presence, and hitbox systems).
+
+## Sounds
+
+The worm uses the same Half-Life 2 sounds as Evil Snake, including its slither loops.

@@ -126,7 +126,7 @@ function ENT:Feed(bone)
 	bone.EvilEggFed = true
 	self.HatchAt = (self.HatchAt or CurTime()) - FEED
 	self:SetNW2Float("EggHatchIn", math.max(0, self.HatchAt - CurTime()))
-	self:EmitSound("physics/flesh/flesh_squishy_impact_hard" .. math.random(1, 4) .. ".wav", 65, math.Rand(90, 110))
+	EvilWorm.Sound(self, "Squish")
 	timer.Simple(0, function()
 		if IsValid(bone) then Swallow(self, bone) end
 	end)
@@ -182,7 +182,7 @@ function ENT:PhysicsCollide(data)
 			timer.Simple(0, function() if IsValid(self) then self:Break() end end)
 			return
 		end
-		self:EmitSound("physics/flesh/flesh_impact_bullet" .. math.random(1, 5) .. ".wav", 60, math.Rand(110, 130))
+		EvilWorm.Sound(self, "EggTap")
 	end
 end
 
@@ -268,7 +268,7 @@ function ENT:Break()
 	fx:SetNormal(up)
 	fx:SetColor(BLOOD_COLOR_RED)
 	util.Effect("BloodImpact", fx)
-	self:EmitSound("physics/flesh/flesh_bloody_break.wav", 75, math.Rand(90, 110))
+	EvilWorm.Sound(self, "EggBreak")
 
 	self:SetNotSolid(true)
 	self:SetNoDraw(true)
@@ -326,7 +326,7 @@ function ENT:Hatch()
 		worm:SetCreator(maker)
 		maker:AddCleanup("npcs", worm)
 	end
-	self:EmitSound("npc/barnacle/barnacle_tongue_pull1.wav", 70, 85)
+	EvilWorm.Sound(self, "EggHatch")
 	SafeRemoveEntity(self)
 end
 

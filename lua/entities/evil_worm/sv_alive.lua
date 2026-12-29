@@ -64,7 +64,7 @@ function ENT:StartChew(ent, now)
 		ent:SetNW2Entity("EvilWormChewing", self)
 		Escape(self, ent, 1, function() self:Release() end)
 	end
-	self:EmitSound("npc/barnacle/barnacle_tongue_pull1.wav", 90, 50)
+	EvilWorm.Sound(self, "Attack")
 end
 
 function ENT:ChewUpdate(ent, now)
@@ -75,7 +75,7 @@ function ENT:ChewUpdate(ent, now)
 	if now < chew.nextBite then return end
 	chew.nextBite = now + 0.7
 	ent:SetHealth(math.max(1, ent:Health() - math.ceil(S("hold_damage") * 0.5)))
-	self:EmitSound("npc/barnacle/barnacle_crunch" .. math.random(2, 3) .. ".wav", 80, math.random(65, 85))
+	EvilWorm.Sound(self, "Chew")
 	if ent:IsPlayer() then ent:ViewPunch(Angle(math.Rand(-6, 6), math.Rand(-6, 6), math.Rand(-8, 8))) end
 end
 
@@ -145,7 +145,7 @@ function ENT:SwallowAlive(ent)
 
 	self.Eaten = self.Eaten + 1
 	self.HP = math.min(S("health"), self.HP + 150)
-	self:EmitSound("npc/barnacle/barnacle_gulp2.wav", 90, 70)
+	EvilWorm.Sound(self, "Gulp")
 	Evil.Frighten(self.Chain.x[1], 600, 8, true)
 	self:Grow()
 end
@@ -229,7 +229,7 @@ function ENT:Stew(now)
 					prey.nextKick = now + math.Rand(0.6, 1.6)
 					local side = VectorRand() * 70
 					EvilWorm.Chain.Kick(self.Chain, joint, Vector(side.x, side.y, math.abs(side.z) * 0.5))
-					self:EmitSound("npc/barnacle/barnacle_crunch2.wav", 65, math.random(45, 60))
+					EvilWorm.Sound(self, "Stomach")
 				end
 			end
 		end
@@ -261,7 +261,7 @@ function ENT:Regurgitate(prey)
 	for i, other in ipairs(self.Inside) do
 		if other == prey then
 			self:SpitAt(i)
-			self:EmitSound("npc/barnacle/barnacle_die2.wav", 95, 70)
+			EvilWorm.Sound(self, "Spit")
 			return
 		end
 	end

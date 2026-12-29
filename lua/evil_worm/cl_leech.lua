@@ -13,6 +13,7 @@ local SKIN_SPAN = 0.375
 local FANG_SIDES = 5
 local FANG_STEPS = 3
 local LEVELS = 6
+local AXES = { Vector(1, 0, 0), Vector(-1, 0, 0), Vector(0, 1, 0), Vector(0, -1, 0), Vector(0, 0, 1), Vector(0, 0, -1) }
 local AHEAD = Vector(1, 0, 0)
 
 local OUTER = Color(255, 255, 255)
@@ -281,8 +282,13 @@ hook.Add("PostDrawOpaqueRenderables", "EvilWormLeech", function(depth, _, sky3d)
 			if base:DistToSqr(EyePos()) < 9000000 then
 				if now >= (state.nextLight or 0) then
 					state.nextLight = now + 0.2
-					local lit = render.GetLightColor(base + Vector(0, 0, size))
-					state.light = math.Clamp(0.3 + math.sqrt(math.max(lit.x, lit.y, lit.z, 0)) * 0.85, 0.3, 1)
+					local at = base + Vector(0, 0, size)
+					local sum = 0
+					for _, axis in ipairs(AXES) do
+						local lit = render.ComputeLighting(at, axis) + render.ComputeDynamicLighting(at, axis)
+						sum = sum + (lit.x + lit.y + lit.z) / 3
+					end
+					state.light = math.min(1, 0.06 + math.sqrt(sum / #AXES) * 1.18)
 				end
 				DrawMouth(base, fwd, size, state.open, now, state.light or 1)
 			end

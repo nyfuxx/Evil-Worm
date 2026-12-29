@@ -18,6 +18,13 @@ local function ViewOptions(panel)
 		look:AddChoice(name, i)
 	end
 	panel:NumSlider("Wet shine", "evil_worm_cl_gloss", 0, 2, 1)
+	local style = panel:ComboBox("Tongue style", "evil_worm_cl_tongue_style")
+	style:SetSortItems(false)
+	style:AddChoice("Forked", 1)
+	style:AddChoice("Flat tip", 2)
+	style:AddChoice("Barbed", 3)
+	panel:NumSlider("Tongue thickness", "evil_worm_cl_tongue_size", 0.5, 2.5, 1)
+	panel:CheckBox("Flick the tongue when calm (swallow alive)", "evil_worm_cl_tongue_idle")
 	panel:CheckBox("Shadows", "evil_worm_cl_shadows")
 	panel:NumSlider("Detail (0 low, 2 high)", "evil_worm_cl_detail", 0, 2, 0)
 	panel:NumSlider("Death camera distance", "evil_worm_cl_ride_dist", 60, 500, 0)
@@ -72,10 +79,22 @@ local settings = Evil.Settings({
 		row("digest_time", 25, 2, 300, "Digestion time"),
 		row("eat_speed", 1, 0.25, 10, "Swallow and digestion speed", 2),
 		row("growth", 2, 0, 6, "Segments gained per meal"),
+		{ name = "endless_growth", default = 1, min = 0, max = 1, label = "Grows forever (ignores maximum)" },
+		{ name = "tongue_ai", default = 1, min = 0, max = 1, label = "Tongue picks its moment" },
+		{ name = "snake_duel", default = 1, min = 0, max = 1, label = "Teams up with Evil Snake to hunt you" },
+		row("duel_time", 12, 4, 40, "Team flight seconds"),
 		row("max_segments", 60, 10, 100, "Maximum segments"),
 		{ name = "eat_players", default = 1, min = 0, max = 1, label = "Eats players" },
 		{ name = "eat_npcs", default = 1, min = 0, max = 1, label = "Eats NPCs" },
 		{ name = "swallow_alive", default = 0, min = 0, max = 1, label = "Swallows prey alive" },
+		row("tongue_range", 900, 0, 3000, "Tongue length (swallow alive only)"),
+		row("tongue_speed", 420, 150, 1200, "Tongue pull speed"),
+		row("tongue_presses", 6, 1, 30, "Jumps to break the tongue"),
+		row("tongue_cooldown", 5, 1, 60, "Tongue cooldown (seconds)"),
+		{ name = "smash_doors", default = 1, min = 0, max = 1, label = "Smashes doors (even frozen ones)" },
+		{ name = "smash_props", default = 0, min = 0, max = 1, label = "Smashes any frozen prop in its way" },
+		row("smash_power", 450, 100, 1500, "Smash force"),
+		{ name = "map_learning", default = 1, min = 0, max = 1, label = "Learns the map over time" },
 		{ name = "eggs", default = 1, min = 0, max = 1, label = "Lays eggs" },
 		row("secret_chance", 80, 0, 100, "Chance to lay in the secret nest (%)"),
 		row("visit_chance", 75, 0, 100, "Chance to go investigate the secret room (%)"),

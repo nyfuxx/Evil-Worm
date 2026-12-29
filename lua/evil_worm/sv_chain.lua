@@ -253,12 +253,13 @@ local function Resize(c, count)
 end
 
 function Chain.Fit(c, length)
-	local count = math.max(1, math.Round(length))
+	local count = math.Clamp(math.Round(length), 1, 100)
 	c.stretch = length / count
 	if #c.x ~= count + 1 then Resize(c, count) end
 end
 
 local function Record(c, head)
+	if #c.trail == 0 then Reseed(c) end
 	local trail, arcs = c.trail, c.arcs
 	local last = #trail
 	local gap = head:Distance(trail[last])
