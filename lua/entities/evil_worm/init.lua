@@ -199,8 +199,8 @@ function ENT:Sharpen()
 	if not m then return end
 	local expFactor = math.min(m.eaten * 0.05, 0.45)
 	self.Sharp = {
-		speed = 1 + math.min(m.outran * 0.12 + expFactor, 0.85),
-		reach = 1 + math.min(m.climbed * 0.12 + m.eaten * 0.04, 0.65),
+		speed = 1 + math.min(m.outran * 0.12 + expFactor, 0.55),
+		reach = 1 + math.min(m.climbed * 0.12 + m.eaten * 0.04, 0.55),
 		grip = 1 + math.min(m.slipped * 0.16 + m.eaten * 0.06, 0.85),
 		smell = 1 + math.min((m.climbed + m.outran) * 0.16 + m.eaten * 0.05, 1.6),
 		hear = 1 + math.min(m.eaten * 0.15 + m.ambushed * 0.1, 1.3),
@@ -687,7 +687,11 @@ return (x[1] - x[2]):GetNormalized()
 end
 function ENT:EvilPose()
 if self.Centre then return self.Centre end
-if self.Held then return self.Chain.x[#self.Chain.x] end
+if self.Held then
+local x = self.Chain.x
+local idx = math.max(1, math.floor(#x * 0.65))
+return x[idx] + Vector(0, 0, 12)
+end
 return self.Chain.x[1]
 end
 function ENT:Lead(prey, head, baseSpeed)
@@ -779,7 +783,7 @@ end
 return aim, speed, combinedLearn
 end
 function ENT:DriveTo(goal, speed)
-speed = math.min(speed, 900)
+speed = math.min(speed, 580)
 local c = self.Chain
 local head = c.x[1]
 local to = goal - head
@@ -945,7 +949,7 @@ if self:Raging() then
 self.FleeUntil = 0
 end
 if now < self.FleeUntil and self.HideSpot then
-return self:Travel(self.HideSpot, base * 1.7, now)
+return self:Travel(self.HideSpot, base * 1.45, now)
 end
 if not self:Edible(prey) then
 if self:EggSeek(now, c, head) then return end
@@ -968,13 +972,13 @@ return
 end
 self.Resting = false
 if now >= self.NextBurst then
-self.BurstGoal = math.Rand(0.95, 1.28)
+self.BurstGoal = math.Rand(0.95, 1.2)
 self.NextBurst = now + math.Rand(0.8, 1.8)
 end
 self.Burst = math.Approach(self.Burst, self.BurstGoal or 1, FrameTime() * 1.6)
 local goal, factor, learn = self:Goal(now)
 c.fly = false
-local speed = base * factor * self.Burst * (0.95 + 0.14 * math.sin(c.wave))
+local speed = base * factor * self.Burst * (0.95 + 0.12 * math.sin(c.wave))
 local yaw = self.Yaw or 0
 if self:Turnabout(now, c, head, yaw) then
 return
@@ -986,18 +990,17 @@ self.DodgeSide = -(self.DodgeSide or 1)
 end
 local side = (goal - head):GetNormalized():Cross(Vector(0, 0, 1))
 goal = head + (goal - head):GetNormalized() * 120 + side * (110 * self.DodgeSide)
-speed = base * 1.55
+speed = base * 1.35
 end
-self:Travel(goal, self:Raging() and speed * 1.75 or speed, now)
+self:Travel(goal, self:Raging() and speed * 1.45 or speed, now)
 end
 function ENT:Bite(now)
 local prey = self.Prey
 if self.Held or now < self.NextBite or not self:Edible(prey) then return end
 local head = self.Chain.x[1]
-local tail = self.Chain.x[#self.Chain.x]
 local reach = (S("radius") * self.Chain.girth + 35) * self.Sharp.reach
 local target = prey:GetClass() == "evil_snake" and prey.Chain.x[math.min(3, #prey.Chain.x)] or prey:NearestPoint(head)
-local dist = math.min(head:Distance(target), tail:Distance(target))
+local dist = head:Distance(target)
 self.Mouth = dist < reach * 4 and 1 or 0
 if dist > reach then
 if dist < reach * 3 and self.ArchUntil < now - 2 then
@@ -1016,7 +1019,7 @@ end
 self:Hurt(prey, S("damage") * (self:Raging() and 0.8 or 0.4), DMG_SLASH)
 EvilWorm.Sound(self, "Attack")
 if not IsValid(prey) or (prey:Health() <= 0 and not (prey:IsNextBot() and prey:GetMaxHealth() <= 0)) then return end
-if not Evil.Grip(prey, self, { bone = "ValveBiped.Bip01_Pelvis", speed = 1300 }) then return end
+if not Evil.Grip(prey, self, { bone = "ValveBiped.Bip01_Pelvis", speed = 900 }) then return end
 self:Begin(prey, now, prey:GetPos())
 if prey:IsPlayer() then
 local learn = EvilWorm.Feel.Learn(prey, 0)
@@ -1050,14 +1053,11 @@ self.NextSqueeze = now + 1 / EvilWorm.EatSpeed()
 self.DragGoal = self:FindDarkSpot(at)
 self.DragUntil = now + 5.5
 self.Centre = nil
-local tail = self.Chain.x[#self.Chain.x]
-local dir = (tail - at):GetNormalized()
-for i = 0, 3 do
-local idx = #self.Chain.x - i
-if idx >= 1 then
-self:Place(idx, at + dir * (i * 12), 0.85)
+local c = self.Chain
+for i = 1, #c.x do
+c.old[i]:Set(c.x[i])
 end
-end
+c.acc = 0
 end
 function ENT:Release()
 local ent = self.Held
@@ -1066,6 +1066,11 @@ self.Centre = nil
 self.DragGoal = nil
 self.DragUntil = nil
 self.Mouth = 0
+if self.Tongue then
+self.Tongue = nil
+self:SetNW2Bool("EvilWormTongueHeld", false)
+self:SetNW2Entity("EvilWormTongue", NULL)
+end
 self:EndChew(ent)
 if not IsValid(ent) then return end
 self.Shun[ent] = CurTime() + 4
@@ -1102,19 +1107,19 @@ self.Mouth = 0
 return
 end
 local c = self.Chain
-local tail = c.x[#c.x]
+local gripPos = self:EvilPose()
 if not self.Centre then
 self.Mouth = 0
 if snake then
-EvilSnake.Chain.Pin(ent.Chain, math.min(3, #ent.Chain.x), tail)
+EvilSnake.Chain.Pin(ent.Chain, math.min(3, #ent.Chain.x), gripPos)
 end
-if not self.DragGoal or tail:DistToSqr(self.DragGoal) < 12000 or now >= self.DragUntil then
+if not self.DragGoal or gripPos:DistToSqr(self.DragGoal) < 12000 or now >= self.DragUntil then
 local floor = util.TraceLine({
-start = tail + Vector(0, 0, 30),
-endpos = tail - Vector(0, 0, 400),
+start = gripPos + Vector(0, 0, 30),
+endpos = gripPos - Vector(0, 0, 400),
 mask = MASK_SOLID_BRUSHONLY
 })
-self.Centre = (floor.Hit and floor.HitPos or tail) + Vector(0, 0, 28)
+self.Centre = (floor.Hit and floor.HitPos or gripPos) + Vector(0, 0, 28)
 self.HeldAt = now
 self.NextSqueeze = now + 0.6
 EvilWorm.Sound(self, "Chew")
@@ -1564,7 +1569,7 @@ self:Sniff(self.Prey)
 end
 if self.Held then
 if not self.Centre and self.DragGoal then
-self:Travel(self.DragGoal, S("speed") * 1.65 * self.Sharp.speed, now)
+self:Travel(self.DragGoal, math.min(S("speed") * 1.35 * self.Sharp.speed, 460), now)
 else
 EvilWorm.Chain.Drive(c, self.Yaw, 0)
 end
@@ -1666,7 +1671,7 @@ end
 end
 self:Flinch(dmg, amount)
 if dmg:IsBulletDamage() or dmg:IsDamageType(DMG_BUCKSHOT) or dmg:IsExplosionDamage() then
-self.Boost = math.min(2.2, self:Haste() + 0.25)
+self.Boost = math.min(1.65, self:Haste() + 0.2)
 self.BoostUntil = CurTime() + 6
 self.Chain.awake, self.Chain.still = true, 0
 end
@@ -1786,285 +1791,5 @@ worm:InitializeBrain()
 end
 end
 end)
-function ENT:GetMemorySnapshot()
-local m = self.Mind
-if not m then return {} end
-return {
-eaten = m.eaten,
-climbed = m.climbed,
-outran = m.outran,
-slipped = m.slipped,
-ambushed = m.ambushed,
-flanked = m.flanked,
-doorsOpened = m.doorsOpened,
-glassBroken = m.glassBroken,
-damageTaken = m.damageTaken,
-totalDistance = math.Round(m.totalDistance),
-hotspotCount = #m.hotspots,
-victimCount = #m.victims,
-}
-end
-function ENT:ApplyMemorySnapshot(snap)
-if not snap or not self.Mind then return end
-local m = self.Mind
-m.eaten = snap.eaten or m.eaten
-m.climbed = snap.climbed or m.climbed
-m.outran = snap.outran or m.outran
-m.slipped = snap.slipped or m.slipped
-m.ambushed = snap.ambushed or m.ambushed
-m.flanked = snap.flanked or m.flanked
-m.doorsOpened = snap.doorsOpened or m.doorsOpened
-m.glassBroken = snap.glassBroken or m.glassBroken
-m.damageTaken = snap.damageTaken or m.damageTaken
-m.totalDistance = snap.totalDistance or m.totalDistance
-self:Sharpen()
-end
-function ENT:EvaluateThreat(ent)
-if not IsValid(ent) then return 0 end
-local threat = 0
-if ent:IsPlayer() then
-threat = threat + 50
-local wep = ent:GetActiveWeapon()
-if IsValid(wep) then
-local class = wep:GetClass()
-if class == "weapon_rpg" or class == "weapon_shotgun" or class == "weapon_ar2" then
-threat = threat + 40
-elseif class == "weapon_crowbar" or class == "weapon_stunstick" then
-threat = threat + 10
-else
-threat = threat + 20
-end
-end
-elseif ent:GetClass() == "evil_snake" then
-threat = threat + 85
-elseif ent:IsNextBot() then
-threat = threat + 45
-elseif ent:IsNPC() then
-threat = threat + 30
-end
-local profile = self.Mind and self.Mind.habits[ent]
-if profile then
-threat = threat + (profile.slipped or 0) * 12 + (profile.climbed or 0) * 8
-end
-return threat
-end
-function ENT:SelectBestAmbushVector(prey)
-if not IsValid(prey) then return nil end
-local head = self.Chain.x[1]
-local preyPos = prey:GetPos()
-local preyFwd = Angle(0, prey:EyeAngles().y, 0):Forward()
-local right = preyFwd:Cross(Vector(0, 0, 1))
-local candidates = {
-preyPos - preyFwd * 140,
-preyPos + right * 160 - preyFwd * 60,
-preyPos - right * 160 - preyFwd * 60,
-preyPos + preyFwd * 180,
-}
-local bestPos, bestScore
-for i = 1, #candidates do
-local cPos = candidates[i]
-if self:Passable(head, cPos) then
-local trDown = util.TraceLine({
-start = cPos + Vector(0, 0, 32),
-endpos = cPos - Vector(0, 0, 128),
-mask = MASK_SOLID_BRUSHONLY
-})
-if trDown.Hit then
-local groundPos = trDown.HitPos + Vector(0, 0, 8)
-local dot = (groundPos - preyPos):GetNormalized():Dot(preyFwd)
-local score = (1 - dot) * 200 - head:Distance(groundPos) * 0.25
-if not bestScore or score > bestScore then
-bestPos, bestScore = groundPos, score
-end
-end
-end
-end
-return bestPos
-end
-function ENT:ComputeFlankWaypoint(prey, head)
-if not IsValid(prey) then return nil end
-local toPrey = prey:GetPos() - head
-local dist = toPrey:Length()
-if dist < 180 or dist > 1400 then return nil end
-local dir = toPrey / dist
-local side = dir:Cross(Vector(0, 0, 1))
-local sign = (self:EntIndex() % 2 == 0) and 1 or -1
-local mid = head + dir * (dist * 0.55) + side * (190 * sign)
-if self:Passable(head, mid) and self:Passable(mid, prey:GetPos()) then
-return mid
-end
-local altMid = head + dir * (dist * 0.55) - side * (190 * sign)
-if self:Passable(head, altMid) and self:Passable(altMid, prey:GetPos()) then
-return altMid
-end
-return nil
-end
-function ENT:PredictEscapeDestination(prey)
-if not IsValid(prey) or not self.Mind then return nil end
-local profile = self.Mind.habits[prey]
-if not profile or profile.lastEscapeDir:LengthSqr() < 0.05 then return nil end
-local origin = prey:GetPos()
-local tr = util.TraceLine({
-start = origin + Vector(0, 0, 24),
-endpos = origin + profile.lastEscapeDir * 450 + Vector(0, 0, 24),
-mask = MASK_SOLID_BRUSHONLY
-})
-return tr.HitPos - profile.lastEscapeDir * 32
-end
-function ENT:CheckAcousticCues(head, now)
-local bestEnt, bestScore
-local maxHear = S("sight") * self.Sharp.hear
-for _, ent in ipairs(ents.FindInSphere(head, maxHear)) do
-if ent ~= self and self:Edible(ent) then
-local d = head:Distance(ent:GetPos())
-local cueScore = 0
-if ent.EvilWormShot and now - ent.EvilWormShot < HEARD then
-cueScore = cueScore + 100
-end
-if ent.EvilWormStepAt and now - ent.EvilWormStepAt < 2.0 then
-cueScore = cueScore + 45 * (ent.EvilWormStepVol or 0.5)
-end
-if ent.EvilWormNoiseAt and now - ent.EvilWormNoiseAt < 2.5 then
-cueScore = cueScore + (ent.EvilWormNoiseLevel or 65) * 0.6
-end
-if cueScore > 0 then
-local weighted = cueScore / math.max(d, 64)
-if not bestScore or weighted > bestScore then
-bestEnt, bestScore = ent, weighted
-end
-end
-end
-end
-return bestEnt
-end
-function ENT:CanSqueezeThroughGap(from, to)
-local tr = util.TraceHull({
-start = from + Vector(0, 0, 12),
-endpos = to + Vector(0, 0, 12),
-mins = Vector(-8, -8, -8),
-maxs = Vector(8, 8, 8),
-mask = MASK_SOLID,
-filter = self.Chain.filter
-})
-return not tr.Hit
-end
-function ENT:GetAdaptiveSpeedMultiplier()
-local mult = self.Sharp and self.Sharp.speed or 1
-if self:Raging() then
-mult = mult * 1.45
-end
-if self.Sneaking then
-mult = mult * 0.62
-end
-local hpRatio = math.Clamp(self.HP / math.max(self.MaxHP or 1, 1), 0.1, 1.5)
-if hpRatio < 0.35 then
-mult = mult * 1.18
-end
-return mult
-end
-function ENT:ShareMemoryWithOffspring(child)
-if not IsValid(child) or not child.ApplyMemorySnapshot then return end
-local snap = self:GetMemorySnapshot()
-snap.eaten = math.floor((snap.eaten or 0) * 0.5)
-snap.climbed = math.floor((snap.climbed or 0) * 0.5)
-snap.outran = math.floor((snap.outran or 0) * 0.5)
-snap.slipped = math.floor((snap.slipped or 0) * 0.5)
-child:ApplyMemorySnapshot(snap)
-end
-function ENT:InspectSurroundings()
-local head = self.Chain.x[1]
-local info = {
-inWater = self:WaterLevel() > 0,
-surface = EvilWorm.Chain.Surface(self.Chain),
-segmentCount = #self.Chain.x,
-girth = self.Chain.girth,
-hasPrey = IsValid(self.Prey),
-preyVisible = self.Visible == true,
-}
-local trUp = util.TraceLine({
-start = head,
-endpos = head + Vector(0, 0, 256),
-mask = MASK_SOLID_BRUSHONLY
-})
-info.ceilingHeight = trUp.Hit and (trUp.HitPos.z - head.z) or 256
-return info
-end
-function ENT:ResetChaseState()
-self.Chase = nil
-self.Path = nil
-self.Scent = nil
-self.TrailOff = 0
-self.StuckLevel = 0
-self.Backed = 0
-self.BackUntil = nil
-end
-function ENT:IsCornered()
-local head = self.Chain.x[1]
-local blocked = 0
-for i = 0, 7 do
-local dir = Angle(0, i * 45, 0):Forward()
-local tr = util.TraceLine({
-start = head + Vector(0, 0, 12),
-endpos = head + Vector(0, 0, 12) + dir * 72,
-mask = MASK_SOLID_BRUSHONLY
-})
-if tr.Hit then
-blocked = blocked + 1
-end
-end
-return blocked >= 6
-end
-function ENT:EmergencyEscapePulse()
-if not self:IsCornered() then return false end
-local c = self.Chain
-EvilWorm.Chain.Squeeze(c, SQUEEZE * 1.5)
-EvilWorm.Chain.Ghost(c, SLIP * 1.25)
-c.climb = 1
-self:Obstacles()
-return true
-end
-function ENT:ValidatePreyList()
-if not self.Shun then return end
-local now = CurTime()
-for ent, untilTime in pairs(self.Shun) do
-if not IsValid(ent) or now >= untilTime then
-self.Shun[ent] = nil
-end
-end
-end
-function ENT:GetDominantBehavior()
-local m = self.Mind
-if not m then return "hunter" end
-if m.climbed > m.outran and m.climbed > m.slipped then
-return "climber"
-elseif m.outran > m.climbed and m.outran > m.slipped then
-return "sprinter"
-elseif m.slipped > 0 then
-return "constrictor"
-end
-return "stalker"
-end
-function ENT:GetDebugMetrics()
-return {
-behavior = self:GetDominantBehavior(),
-speedMult = self:GetAdaptiveSpeedMultiplier(),
-cornered = self:IsCornered(),
-noticedRange = self:NoticedRange(),
-keepRange = self:KeepRange(),
-}
-end
-function ENT:SyncEggInheritance(egg)
-if not IsValid(egg) then return end
-egg.ParentMindSnapshot = self:GetMemorySnapshot()
-end
-hook.Add("OnEntityCreated", "EvilWormInheritFromEgg", function(ent)
-timer.Simple(0, function()
-if not IsValid(ent) or ent:GetClass() ~= "evil_worm" then return end
-if IsValid(ent.Mother) and ent.Mother.ShareMemoryWithOffspring then
-ent.Mother:ShareMemoryWithOffspring(ent)
-end
-end)
-end)
-
 include("sv_growth.lua")
 include("sv_smash.lua")

@@ -1,4 +1,4 @@
--- Al morir tragado, ves tu cuerpo viajar por dentro del gusano hasta la punta de la cola
+
 if not file.Exists("evil_api/init.lua", "LUA") then return end
 
 EvilWorm = EvilWorm or {}
@@ -22,7 +22,7 @@ if SERVER then
 		ply:SetNW2Float("EvilWormRideFrom", from)
 	end
 
-	-- no se puede reaparecer hasta que termina el viaje
+	
 	hook.Add("PlayerDeathThink", "EvilWormRide", function(ply)
 		if Progress(ply) then return false end
 	end)
@@ -38,7 +38,7 @@ if SERVER then
 	return
 end
 
--- grosor extra del cuerpo en el punto t (0 = cabeza, 1 = cola)
+
 function EvilWorm.RideBulge(worm, t)
 	local extra = 0
 	for _, ply in ipairs(player.GetAll()) do

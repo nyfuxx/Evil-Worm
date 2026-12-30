@@ -9,7 +9,6 @@ local function row(name, default, min, max, label, decimals)
 	return { name = name, default = default, min = min, max = max, label = label, decimals = decimals or 0 }
 end
 
--- extra controls at the bottom of the normal settings panel (only affect your own screen)
 local function ViewOptions(panel)
 	panel:Help("View options (only on your screen)")
 	local look = panel:ComboBox("Skin style", "evil_worm_cl_look")
@@ -34,7 +33,6 @@ local function ViewOptions(panel)
 	panel:Button("Remove secret nest", "evil_worm_clear_nest")
 	panel:Button("Make worms lay now (test)", "evil_worm_lay")
 
-	-- colour, kept at the very bottom of the panel
 	panel:Help("Worm colour")
 	panel:CheckBox("Rainbow", "evil_worm_cl_rainbow")
 	local reset = panel:Button("Original colour")
@@ -130,7 +128,6 @@ local settings = Evil.Settings({
 
 function EvilWorm.Setting(name) return settings:Get(name) end
 
--- "Swallow and digestion speed": 2 = el doble de rapido, 0.5 = la mitad
 function EvilWorm.EatSpeed() return math.max(EvilWorm.Setting("eat_speed") or 1, 0.25) end
 function EvilWorm.DigestTime() return EvilWorm.Setting("digest_time") / EvilWorm.EatSpeed() end
 function EvilWorm.ChewTime() return EvilWorm.CHEW_TIME / EvilWorm.EatSpeed() end
@@ -148,7 +145,7 @@ end
 
 if CLIENT then
 	language.Add("evil_worm", "Evil Worm")
-	killicon.Add("evil_worm", "evil_worm/killicon", Color(230, 60, 60, 255))
+	killicon.Add("evil_worm", "killicons/evil_worm.png", Color(230, 60, 60, 255))
 end
 
 if SERVER then
@@ -156,10 +153,11 @@ if SERVER then
 	AddCSLuaFile("evil_worm/cl_skin.lua")
 	AddCSLuaFile("evil_worm/skin.lua")
 	AddCSLuaFile("evil_worm/cl_leech.lua")
-	for _, name in ipairs({ "skin", "skin_dead", "killicon", "shadow" }) do
+	for _, name in ipairs({ "skin", "skin_dead", "shadow" }) do
 		resource.AddFile("materials/evil_worm/" .. name .. ".vmt")
 	end
 	resource.AddSingleFile("materials/evil_worm/skin_normal.vtf")
+	resource.AddSingleFile("materials/killicons/evil_worm.png")
 	for _, icon in ipairs({ "evil_worm", "evil_worm_egg", "evil_worm_somewhere" }) do
 		resource.AddSingleFile("materials/entities/" .. icon .. ".png")
 	end
